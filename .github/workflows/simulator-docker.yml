@@ -17,7 +17,7 @@ jobs:
       - name: Install public driver for host-side verification
         run: python -m pip install -e .
       - name: Build and start simulator (180s watchdog)
-        run: timeout 180s docker compose -f compose.yaml up --build -d
+        run: SIMULATOR_INITIAL_TEMPERATURE=25.0 SIMULATOR_INITIAL_SETPOINT=35.0 SIMULATOR_HEATING_RATE_C_PER_MIN=6.0 SIMULATOR_COOLING_RATE_C_PER_MIN=6.0 SIMULATOR_THERMAL_TIME_CONSTANT_S=60.0 SIMULATOR_AMBIENT_COUPLING_PER_MIN_PER_C=0 timeout 180s docker compose -f compose.yaml up --build -d
       - name: Wait for protocol readiness (60s watchdog, heartbeat every 5s)
         shell: bash
         run: |
@@ -38,13 +38,25 @@ jobs:
       - name: Verify container through the public driver (15s watchdog)
         run: |
           timeout 15s python - <<'PY'
+          import time
           from VotschTechnikClimateChamber import ClimateChamber
           chamber = ClimateChamber("127.0.0.1", -1000, 1000, timeout=1, port=2049)
           try:
               assert "SIMULATED" in chamber.test_system_type.upper()
               assert chamber.serial_number == "SIM-SIMPAC-0001"
-              assert chamber.temperature_measured == 25.0
-              print("driver-to-container protocol verification passed")
+              initial = chamber.temperature_measured
+              assert 24.9 <= initial <= 25.0, initial
+              chamber.start()
+              time.sleep(3)
+              heated = chamber.temperature_measured
+              assert heated > initial + 0.05, (initial, heated)
+              chamber.temperature_set_point = 15.0
+              time.sleep(3)
+              cooled = chamber.temperature_measured
+              assert cooled < heated, (heated, cooled)
+              chamber.stop(verify_timeout=2)
+              assert chamber.is_running is False
+              print("driver-to-container thermal heating/cooling/STOP verification passed")
           finally:
               chamber.disconnect()
           PY

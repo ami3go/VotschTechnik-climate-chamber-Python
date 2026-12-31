@@ -1,6 +1,7 @@
 """Loopback tests against the public driver; no physical chamber access."""
 import socket
 import threading
+import time
 import unittest
 
 from VotschTechnikClimateChamber import ClimateChamber
@@ -55,6 +56,11 @@ class SimulatorDriverTests(unittest.TestCase):
         self.assertEqual(self.client.gradient_up, 1.5)
         self.assertEqual(self.client.gradient_down, 1.25)
 
+    def test_connection_survives_normal_idle_interval(self):
+        self.assertAlmostEqual(self.client.temperature_measured, 25.0, places=2)
+        time.sleep(2.2)
+        self.assertAlmostEqual(self.client.temperature_measured, 25.0, places=2)
+
     def test_reconnect(self):
         self.assertEqual(self.client.temperature_measured, 25.0)
         self.client.disconnect()
@@ -78,7 +84,10 @@ class SimulatorDriverTests(unittest.TestCase):
             sock.sendall(b"1\xb61\r")
             self.assertEqual(sock.recv(256), b"1\xb6SIMULATED LABEVENT SOFTWARE SIMULATOR\r")
             sock.sendall(b"11004\xb61\xb61\r")
-            self.assertEqual(sock.recv(256), b"1\xb625.0\r")
+            response = sock.recv(256)
+            fields = response.rstrip(b"\r").split(b"\xb6")
+            self.assertEqual(fields[0], b"1")
+            self.assertAlmostEqual(float(fields[1]), 25.0, places=2)
 
     def test_empty_and_oversized_requests(self):
         with socket.create_connection(self.server.server_address, timeout=1) as sock:
