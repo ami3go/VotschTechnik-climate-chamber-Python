@@ -61,6 +61,7 @@ class ThermalModelTests(unittest.TestCase):
             {"thermal_time_constant_s": 1},
             {"ambient_coupling_per_min_per_c": -0.1},
             {"settle_tolerance_c": 0},
+            {"heating_rate_c_per_min": True},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 self.make_model(**kwargs)
@@ -71,6 +72,7 @@ class SimulatorStateTests(unittest.TestCase):
         state = SimulatorState(initial_temperature=25, initial_setpoint=35)
         self.assertEqual(state.status, "IDLE")
         state.execute("14001", ["1", "1"])
+        self.assertEqual(state.status, "RUNNING")
         state.advance(60)
         self.assertEqual(state.status, "HEATING")
         self.assertTrue(state.outputs[1])
@@ -87,6 +89,14 @@ class SimulatorStateTests(unittest.TestCase):
         self.assertFalse(state.outputs[2])
         self.assertFalse(state.outputs[3])
         self.assertFalse(state.outputs[4])
+
+    def test_cooling_state_and_indicator(self):
+        state = SimulatorState(initial_temperature=25, initial_setpoint=15)
+        state.execute("14001", ["1", "1"])
+        state.advance(60)
+        self.assertEqual(state.status, "COOLING")
+        self.assertFalse(state.outputs[2])
+        self.assertTrue(state.outputs[3])
 
     def test_simulator_output_names_are_explicitly_software_only(self):
         state = SimulatorState()

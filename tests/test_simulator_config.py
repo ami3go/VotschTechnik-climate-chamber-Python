@@ -44,6 +44,10 @@ class SimulatorConfigTests(unittest.TestCase):
         self.assertEqual(config.settle_tolerance_c, 0.1)
         self.assertEqual(config.log_level, "debug")
 
+    def test_boolean_thermal_settings_are_rejected(self):
+        with self.assertRaises(ValueError):
+            SimulatorConfig(heating_rate_c_per_min=True)
+
     def test_invalid_safety_values_fail_closed(self):
         invalid = [
             {"SIMULATOR_PORT": "0"},

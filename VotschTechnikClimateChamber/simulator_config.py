@@ -47,6 +47,8 @@ class SimulatorConfig:
                 self.ambient_temperature, self.heating_rate_c_per_min,
                 self.cooling_rate_c_per_min, self.thermal_time_constant_s,
                 self.ambient_coupling_per_min_per_c, self.settle_tolerance_c)
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in vals):
+            raise ValueError("thermal settings must be numeric, not boolean")
         if not all(math.isfinite(float(v)) for v in vals):
             raise ValueError("temperature settings must be finite")
         if not self.minimum_temperature < self.maximum_temperature:

@@ -21,6 +21,9 @@ class ThermalModel:
             thermal_time_constant_s, ambient_coupling_per_min_per_c,
             settle_tolerance_c,
         )
+        if any(isinstance(value, bool) or not isinstance(value, (int, float))
+               for value in numbers):
+            raise ValueError("thermal model parameters must be numeric, not boolean")
         if not all(math.isfinite(float(value)) for value in numbers):
             raise ValueError("thermal model parameters must be finite")
         if not minimum_temperature_c < maximum_temperature_c:

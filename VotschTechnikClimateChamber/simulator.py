@@ -81,6 +81,8 @@ class SimulatorState:
             return "STOPPED" if self._has_started else "IDLE"
         if self.thermal.setpoint_reached:
             return "SETPOINT_REACHED"
+        if abs(self.thermal.last_rate_c_per_min) <= 0.001:
+            return "RUNNING"
         if self.thermal.temperature_c < self.thermal.setpoint_c:
             return "HEATING"
         if self.thermal.temperature_c > self.thermal.setpoint_c:
