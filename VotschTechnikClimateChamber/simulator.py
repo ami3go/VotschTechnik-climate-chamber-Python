@@ -20,39 +20,100 @@ SIMULATOR_YEAR = "2099"
 
 
 class SimulatorState:
+    """Thread-safe chamber state backed by a deterministic thermal model."""
+
     def __init__(self, initial_temperature=25.0, initial_setpoint=25.0,
                  minimum_temperature=-40.0, maximum_temperature=130.0,
-                 output_count=16):
-        vals = (initial_temperature, initial_setpoint, minimum_temperature, maximum_temperature)
-        if not all(math.isfinite(float(v)) for v in vals):
-            raise ValueError("temperature values must be finite")
-        if not minimum_temperature < maximum_temperature:
-            raise ValueError("minimum_temperature must be below maximum_temperature")
-        if not minimum_temperature <= initial_temperature <= maximum_temperature:
-            raise ValueError("initial_temperature outside limits")
-        if not minimum_temperature <= initial_setpoint <= maximum_temperature:
-            raise ValueError("initial_setpoint outside limits")
+                 output_count=16, ambient_temperature=22.0,
+                 heating_rate_c_per_min=2.0, cooling_rate_c_per_min=1.5,
+                 thermal_time_constant_s=300.0,
+                 ambient_coupling_per_min_per_c=0.02,
+                 settle_tolerance_c=0.05):
+        from .thermal_model import ThermalModel
         if type(output_count) is not int or not 1 <= output_count <= 64:
             raise ValueError("output_count must be an integer in 1..64")
         self.lock = threading.RLock()
-        self.temperature = float(initial_temperature)
-        self.setpoint = float(initial_setpoint)
+        self.thermal = ThermalModel(
+            temperature_c=initial_temperature, setpoint_c=initial_setpoint,
+            ambient_temperature_c=ambient_temperature,
+            minimum_temperature_c=minimum_temperature,
+            maximum_temperature_c=maximum_temperature,
+            heating_rate_c_per_min=heating_rate_c_per_min,
+            cooling_rate_c_per_min=cooling_rate_c_per_min,
+            thermal_time_constant_s=thermal_time_constant_s,
+            ambient_coupling_per_min_per_c=ambient_coupling_per_min_per_c,
+            settle_tolerance_c=settle_tolerance_c,
+        )
         self.minimum_temperature = float(minimum_temperature)
         self.maximum_temperature = float(maximum_temperature)
         self.outputs = {n: False for n in range(1, output_count + 1)}
         self.output_count = output_count
-        self.output_names = {n: "Simulated digital output %d" % n for n in self.outputs}
-        if output_count >= 1:
-            self.output_names[1] = "Simulator run state (software only)"
-        if output_count >= 7:
-            self.output_names[7] = "Simulator compressed-air indicator (software only)"
-        if output_count >= 8:
-            self.output_names[8] = "Simulator dryer indicator (software only)"
+        names = {
+            1: "Simulator run state (software only)",
+            2: "Simulated heating indicator (software only)",
+            3: "Simulated cooling indicator (software only)",
+            4: "Setpoint reached indicator (software only)",
+            5: "Simulator fault indicator (software only)",
+            6: "Sensor available indicator (software only)",
+            7: "Compressed-air indicator (software only)",
+            8: "Dryer indicator (software only)",
+        }
+        self.output_names = {
+            n: names.get(n, "Simulated auxiliary output %d (software only)" % n)
+            for n in self.outputs
+        }
         self.gradient_up = 2.0
         self.gradient_down = 2.0
+        self._has_started = False
+        self._sync_outputs()
+
+    @property
+    def temperature(self):
+        return self.thermal.temperature_c
+
+    @property
+    def setpoint(self):
+        return self.thermal.setpoint_c
+
+    @property
+    def status(self):
+        if not self.thermal.running:
+            return "STOPPED" if self._has_started else "IDLE"
+        if self.thermal.setpoint_reached:
+            return "SETPOINT_REACHED"
+        if self.thermal.temperature_c < self.thermal.setpoint_c:
+            return "HEATING"
+        if self.thermal.temperature_c > self.thermal.setpoint_c:
+            return "COOLING"
+        return "RUNNING"
+
+    def _sync_outputs(self):
+        if self.thermal.running:
+            rate = self.thermal.last_rate_c_per_min
+            if 2 in self.outputs:
+                self.outputs[2] = rate > 0.001
+            if 3 in self.outputs:
+                self.outputs[3] = rate < -0.001
+            if 4 in self.outputs:
+                self.outputs[4] = self.thermal.setpoint_reached
+        else:
+            for number in (2, 3, 4):
+                if number in self.outputs:
+                    self.outputs[number] = False
+        if 5 in self.outputs:
+            self.outputs[5] = False
+        if 6 in self.outputs:
+            self.outputs[6] = True
+
+    def advance(self, elapsed_seconds=None):
+        with self.lock:
+            self.thermal.advance(elapsed_seconds)
+            self._sync_outputs()
+            return self.thermal.last_rate_c_per_min
 
     def execute(self, command, args):
         with self.lock:
+            self.advance()
             if command == "99997":
                 self._require(args, 1)
                 values = {"1": SIMULATOR_MODEL, "2": SIMULATOR_YEAR, "3": SIMULATOR_SERIAL}
@@ -69,7 +130,7 @@ class SimulatorState:
                 value = self._number(args[1])
                 if not self.minimum_temperature <= value <= self.maximum_temperature:
                     raise ValueError("setpoint outside simulator limits")
-                self.setpoint = value
+                self.thermal.setpoint_c = value
                 return None
             if command == "14007":
                 self._require(args, 0)
@@ -85,7 +146,15 @@ class SimulatorState:
                 number = self._output_number(args[0])
                 if args[1] not in ("0", "1"):
                     raise ValueError("digital output state must be 0 or 1")
-                self.outputs[number] = args[1] == "1"
+                state = args[1] == "1"
+                if 2 <= number <= 6:
+                    raise ValueError("outputs 2..6 are model-managed indicators")
+                self.outputs[number] = state
+                if number == 1:
+                    self.thermal.running = state
+                    if state:
+                        self._has_started = True
+                    self._sync_outputs()
                 return None
             if command in ("11066", "11070"):
                 self._require(args, 1)

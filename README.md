@@ -190,3 +190,17 @@ docker compose -f compose.yaml down
 ```
 
 The simulator is software-only. No physical HIL is performed or implied.
+
+The thermal model stage adds these validated parameters:
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `SIMULATOR_AMBIENT_TEMPERATURE` | `22.0` | Ambient temperature, °C |
+| `SIMULATOR_HEATING_RATE_C_PER_MIN` | `2.0` | Maximum heating actuator rate, °C/min |
+| `SIMULATOR_COOLING_RATE_C_PER_MIN` | `1.5` | Maximum cooling actuator rate, °C/min |
+| `SIMULATOR_THERMAL_TIME_CONSTANT_S` | `300.0` | First-order thermal time constant, seconds |
+| `SIMULATOR_AMBIENT_COUPLING_PER_MIN_PER_C` | `0.02` | Ambient heat-exchange coefficient |
+| `SIMULATOR_SETTLE_TOLERANCE_C` | `0.05` | Setpoint-reached deadband, °C |
+
+See [the thermal model contract](docs/SIMULATOR_THERMAL_MODEL.md) for the
+equation, operating-state definitions and software-only digital-output map.
