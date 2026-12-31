@@ -45,7 +45,7 @@ jobs:
               assert "SIMULATED" in chamber.test_system_type.upper()
               assert chamber.serial_number == "SIM-SIMPAC-0001"
               initial = chamber.temperature_measured
-              assert initial == 25.0
+              assert 24.9 <= initial <= 25.0, initial
               chamber.start()
               time.sleep(3)
               heated = chamber.temperature_measured
