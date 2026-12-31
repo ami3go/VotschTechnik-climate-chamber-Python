@@ -126,3 +126,6 @@ stage; thermal dynamics and fault scenarios are later stages.
 
 This simulator is not a physical controller and must never be selected as an
 automatic fallback for a failed physical chamber connection.
+
+
+The exact implemented command/response subset and deliberately unsupported commands are documented in [the simulator protocol contract](docs/SIMPAC_SIMULATOR_PROTOCOL.md).
