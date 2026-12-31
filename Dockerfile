@@ -22,7 +22,7 @@ RUN python -m pip install --no-cache-dir --no-deps --no-build-isolation . \
     && chmod -R a=rX /opt/simulator
 
 USER 10001:10001
-EXPOSE 2049
+EXPOSE 2049 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
   CMD ["python", "-m", "VotschTechnikClimateChamber.healthcheck", "--host", "127.0.0.1", "--port", "2049", "--timeout", "1"]
 STOPSIGNAL SIGTERM

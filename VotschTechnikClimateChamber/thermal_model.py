@@ -53,6 +53,7 @@ class ThermalModel:
         self.ambient_coupling_per_min_per_c = float(ambient_coupling_per_min_per_c)
         self.settle_tolerance_c = float(settle_tolerance_c)
         self.running = False
+        self.disturbance_rate_c_per_min = 0.0
         self.last_rate_c_per_min = 0.0
         self._last_update = time.monotonic()
 
@@ -99,7 +100,7 @@ class ThermalModel:
                 -self.cooling_rate_c_per_min,
                 min(self.heating_rate_c_per_min, requested_control_rate),
             )
-            net_rate = control_rate + ambient_drift
+            net_rate = control_rate + ambient_drift + self.disturbance_rate_c_per_min
         else:
             net_rate = ambient_drift
         self.temperature_c += net_rate * elapsed_seconds / 60.0

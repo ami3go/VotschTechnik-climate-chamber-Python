@@ -11,6 +11,15 @@ def _integer(env: Mapping[str, str], key: str, default: int) -> int:
     except (TypeError, ValueError):
         raise ValueError("%s must be an integer" % key)
 
+def _boolean(env: Mapping[str, str], key: str, default: bool) -> bool:
+    raw = env.get(key, "true" if default else "false").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise ValueError("%s must be a boolean" % key)
+
+
 def _number(env: Mapping[str, str], key: str, default: float) -> float:
     try:
         value = float(env.get(key, str(default)).strip())
@@ -35,6 +44,10 @@ class SimulatorConfig:
     thermal_time_constant_s: float = 300.0
     ambient_coupling_per_min_per_c: float = 0.02
     settle_tolerance_c: float = 0.05
+    admin_host: str = "127.0.0.1"
+    admin_port: int = 8080
+    admin_enable_restart: bool = False
+    admin_token: str = ""
     log_level: str = "INFO"
 
     def __post_init__(self):
@@ -69,6 +82,14 @@ class SimulatorConfig:
             raise ValueError("SIMULATOR_AMBIENT_COUPLING_PER_MIN_PER_C must be in 0..1")
         if not 0 < self.settle_tolerance_c <= 5:
             raise ValueError("SIMULATOR_SETTLE_TOLERANCE_C must be in (0, 5]")
+        if not isinstance(self.admin_host, str) or not self.admin_host.strip():
+            raise ValueError("SIMULATOR_ADMIN_HOST must be non-empty")
+        if type(self.admin_port) is not int or not 1 <= self.admin_port <= 65535:
+            raise ValueError("SIMULATOR_ADMIN_PORT must be in 1..65535")
+        if not isinstance(self.admin_enable_restart, bool):
+            raise ValueError("SIMULATOR_ADMIN_ENABLE_RESTART must be boolean")
+        if not isinstance(self.admin_token, str) or len(self.admin_token) > 512:
+            raise ValueError("SIMULATOR_ADMIN_TOKEN must be a string up to 512 characters")
         if self.log_level.upper() not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
             raise ValueError("SIMULATOR_LOG_LEVEL is invalid")
 
@@ -89,5 +110,9 @@ class SimulatorConfig:
             thermal_time_constant_s=_number(env, "SIMULATOR_THERMAL_TIME_CONSTANT_S", 300.0),
             ambient_coupling_per_min_per_c=_number(env, "SIMULATOR_AMBIENT_COUPLING_PER_MIN_PER_C", 0.02),
             settle_tolerance_c=_number(env, "SIMULATOR_SETTLE_TOLERANCE_C", 0.05),
+            admin_host=env.get("SIMULATOR_ADMIN_HOST", "127.0.0.1"),
+            admin_port=_integer(env, "SIMULATOR_ADMIN_PORT", 8080),
+            admin_enable_restart=_boolean(env, "SIMULATOR_ADMIN_ENABLE_RESTART", False),
+            admin_token=env.get("SIMULATOR_ADMIN_TOKEN", ""),
             log_level=env.get("SIMULATOR_LOG_LEVEL", "INFO"),
         )
