@@ -114,7 +114,7 @@ class DriverSimulatorIntegrationTests(unittest.TestCase):
 
     def test_server_restart_closes_old_session_and_resets_state(self):
         self.client.start()
-        port = self.server.address[1]
+        port = self.server.server_address[1]
         self.stop_server()
 
         self.server = SimulatorServer("127.0.0.1", port)
