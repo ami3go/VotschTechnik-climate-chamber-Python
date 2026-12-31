@@ -14,6 +14,8 @@ import threading
 SEPARATOR = b"\xb6"
 TERMINATOR = b"\r"
 MAX_REQUEST_BYTES = 4096
+CLIENT_IDLE_TIMEOUT_SECONDS = 60.0
+FRAME_TIMEOUT_SECONDS = 2.0
 SIMULATOR_MODEL = "SIMULATED LABEVENT SOFTWARE SIMULATOR"
 SIMULATOR_SERIAL = "SIM-SIMPAC-0001"
 SIMULATOR_YEAR = "2099"
@@ -208,21 +210,24 @@ class SimulatorState:
 class _Handler(socketserver.StreamRequestHandler):
     def setup(self):
         super().setup()
-        self.request.settimeout(2.0)
+        self.request.settimeout(CLIENT_IDLE_TIMEOUT_SECONDS)
 
     def handle(self):
-        # The S!MPAC terminator is CR, not LF. socket.makefile().readline()
-        # waits for LF by default and would deadlock against a CR-only client.
+        # Idle time between commands is separate from the bounded frame deadline.
         while True:
             frame = bytearray()
             try:
-                while len(frame) <= MAX_REQUEST_BYTES:
+                self.request.settimeout(CLIENT_IDLE_TIMEOUT_SECONDS)
+                first = self.request.recv(1)
+                if not first:
+                    return
+                frame.extend(first)
+                self.request.settimeout(FRAME_TIMEOUT_SECONDS)
+                while len(frame) <= MAX_REQUEST_BYTES and not frame.endswith(TERMINATOR):
                     chunk = self.request.recv(1)
                     if not chunk:
                         return
                     frame.extend(chunk)
-                    if chunk == TERMINATOR:
-                        break
             except (OSError, TimeoutError):
                 return
             if len(frame) > MAX_REQUEST_BYTES:
