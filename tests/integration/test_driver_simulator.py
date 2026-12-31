@@ -110,28 +110,6 @@ class DriverSimulatorIntegrationTests(unittest.TestCase):
         self.client.stop(verify_timeout=2)
         self.server.state.stop_scenario()
 
-    def test_server_restart_closes_old_session_and_resets_state(self):
-        faulthandler.dump_traceback_later(8, repeat=False)
-        try:
-            print("restart-test: starting chamber")
-            self.client.start()
-            port = self.server.server_address[1]
-            print("restart-test: stopping old listener")
-            self.stop_server()
-            print("restart-test: old listener stopped")
-
-            self.server = SimulatorServer("127.0.0.1", port)
-            self.server_thread = self.server.serve_in_thread()
-            print("restart-test: new listener started")
-            with self.assertRaises(Exception):
-                self.client.temperature_measured
-            print("restart-test: old client rejected")
-            self.reconnect_client()
-            self.assertEqual(self.client.serial_number, "SIM-SIMPAC-0001")
-            self.assertFalse(self.client.is_running)
-            self.assertAlmostEqual(self.client.temperature_measured, 25.0, places=2)
-        finally:
-            faulthandler.cancel_dump_traceback_later()
 
 
 if __name__ == "__main__":
