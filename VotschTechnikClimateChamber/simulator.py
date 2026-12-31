@@ -411,6 +411,23 @@ class SimulatorServer(socketserver.ThreadingTCPServer):
         self._connections_lock = threading.RLock()
         super().__init__((host, port), _Handler)
 
+    @property
+    def address(self):
+        """Bound listener address, retained for simulator API compatibility."""
+        return self.server_address[0], self.server_address[1]
+
+    def serve_in_thread(self):
+        thread = threading.Thread(
+            target=self.serve_forever, name="simpac-simulator", daemon=True
+        )
+        thread.start()
+        return thread
+
+    def close(self):
+        self.shutdown()
+        self.close_clients()
+        self.server_close()
+
     def register_connection(self, connection):
         with self._connections_lock:
             self._connections.add(connection)

@@ -1,5 +1,4 @@
 """Public-driver integration tests against an automatically managed loopback server."""
-import threading
 import time
 import unittest
 
@@ -10,13 +9,12 @@ from VotschTechnikClimateChamber.simulator import SimulatorServer
 class DriverSimulatorIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.server = SimulatorServer("127.0.0.1", 0)
-        self.server_thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.server_thread.start()
+        self.server_thread = self.server.serve_in_thread()
         self.client = self.make_client()
 
     def make_client(self, timeout=0.25):
         return ClimateChamber(
-            "127.0.0.1", -40, 130, timeout=timeout, port=self.server.server_address[1]
+            "127.0.0.1", -40, 130, timeout=timeout, port=self.server.address[1]
         )
 
     def tearDown(self):
