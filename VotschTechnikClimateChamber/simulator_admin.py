@@ -35,13 +35,16 @@ class _AdminHandler(BaseHTTPRequestHandler):
     def _read_json(self):
         raw_length = self.headers.get("Content-Length")
         if raw_length is None:
-            raise ValueError("Content-Length is required")
+            return {}
+
         try:
             length = int(raw_length)
         except ValueError:
             raise ValueError("invalid Content-Length")
         if not 0 <= length <= MAX_ADMIN_BODY_BYTES:
             raise OverflowError("admin request body exceeds 8192 bytes")
+        if length == 0:
+            return {}
         raw = self.rfile.read(length)
         try:
             payload = json.loads(raw.decode("utf-8"))

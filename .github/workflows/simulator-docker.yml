@@ -170,7 +170,7 @@ jobs:
               time.sleep(2.2)
               chamber.disconnect()
               chamber = new_driver()
-              assert chamber.temperature_measured == chamber.temperature_measured
+              assert math.isfinite(chamber.temperature_measured)
               admin("/v1/scenarios/stop", "POST", {})
 
               chamber.start()

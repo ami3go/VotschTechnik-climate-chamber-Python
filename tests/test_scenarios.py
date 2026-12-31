@@ -231,6 +231,11 @@ class SimulatorAdminTests(unittest.TestCase):
         self.assertTrue(self.server.restart_in_progress)
         self.assertEqual(self.server.restart_status()["failure_class"], "SERVICE_RESTART")
 
+    def test_restart_endpoint_accepts_empty_json_body(self):
+        status, response = self.request("/v1/restart", "POST")
+        self.assertEqual(status, 202)
+        self.assertEqual(response["status"], "restart_requested")
+
     def test_admin_requires_bearer_token_when_configured(self):
         with self.assertRaises(HTTPError) as raised:
             self.request("/health", auth=False)
