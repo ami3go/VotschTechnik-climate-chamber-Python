@@ -268,7 +268,7 @@ class StopNotVerified(RuntimeError):
 
 
 class ClimateChamber:
-	def __init__(self, ip: str, temperature_min: float, temperature_max: float, timeout=1, temp_round = 2):
+	def __init__(self, ip: str, temperature_min: float, temperature_max: float, timeout=1, temp_round = 2, port=2049):
 		"""Creates an object of class ClimateChamber and starts the network connection to use it.
 		- ip: string, IP address of the climate chamber to control.
 		- temperature_min: float, minimum value of temperature to use. This is required for safety reasons to avoid accidentaly setting a temperature outside of this limit. This protection is implemented in this class, it does not touches anything into the climate chamber. If you use the methods provided by this class to control the temperature, everything should be fine. You can also set limits manually in the chamber itself using the control pannel.
@@ -282,8 +282,11 @@ class ClimateChamber:
 		self._timeout = _validate_float(timeout, 'timeout')
 		if self._timeout <= 0:
 			raise ValueError("timeout must be positive")
+		if type(port) is not int or not 1 <= port <= 65535:
+			raise ValueError("port must be an integer in 1..65535")
+		self._port = port
 		self._communication_lock = RLock()
-		self.socket = connect_socket(ip, 2049, self._timeout)
+		self.socket = connect_socket(ip, self._port, self._timeout)
 
 
 	def disconnect(self):

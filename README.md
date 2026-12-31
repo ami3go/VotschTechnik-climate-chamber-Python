@@ -104,3 +104,25 @@ probes and a 12-second watchdog. A timeout may return a partial list; no result
 does not prove a chamber absent. Run scans only on networks you manage and have
 permission to query. GUI users must separately save the chosen chamber,
 confirm a physical identity pin and comply with all HIL safety requirements.
+
+
+## Standalone protocol simulator (software-only)
+
+Run the deterministic S!MPAC TCP emulator without NiceGUI or physical hardware:
+
+\`\`\`bash
+python -m VotschTechnikClimateChamber.simulator --host 127.0.0.1 --port 2049
+\`\`\`
+
+The existing \`ClimateChamber\` API accepts an optional \`port\` argument; its
+default remains 2049. The emulator identifies itself as
+\`SIMULATED LABEVENT SOFTWARE SIMULATOR\`, serial
+\`SIM-SIMPAC-0001\`. Its initial supported subset is limited to identity,
+control-variable actual/setpoint, manual run state, numbered digital outputs
+and gradient commands used by the current public driver API. Unsupported
+commands are rejected. Output labels are software indicators, not physical
+wiring descriptions. Temperature remains deterministic in this protocol-only
+stage; thermal dynamics and fault scenarios are later stages.
+
+This simulator is not a physical controller and must never be selected as an
+automatic fallback for a failed physical chamber connection.
