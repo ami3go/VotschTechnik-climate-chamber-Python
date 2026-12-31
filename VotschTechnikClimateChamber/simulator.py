@@ -156,6 +156,8 @@ class SimulatorState:
                     self.thermal.running = state
                     if state:
                         self._has_started = True
+                        # Do not carry passive ambient drift into the active mode.
+                        self.thermal.last_rate_c_per_min = 0.0
                     self._sync_outputs()
                 return None
             if command in ("11066", "11070"):
