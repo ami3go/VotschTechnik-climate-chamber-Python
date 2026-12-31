@@ -35,17 +35,53 @@ jobs:
           docker compose -f compose.yaml logs
           echo "Simulator readiness deadline exceeded" >&2
           exit 1
-      - name: Verify container through the public driver (15s watchdog)
+      - name: Verify driver, fault scenarios and simulator restart (45s watchdog)
         run: |
-          timeout 15s python - <<'PY'
+          timeout 45s python - <<'PY'
+          import json
+          import math
           import time
+          from urllib.request import Request, urlopen
           from VotschTechnikClimateChamber import ClimateChamber
-          chamber = ClimateChamber("127.0.0.1", -1000, 1000, timeout=1, port=2049)
+
+          ADMIN = "http://127.0.0.1:8080"
+
+          def admin(path, method="GET", payload=None):
+              data = None if payload is None else json.dumps(payload).encode("utf-8")
+              request = Request(
+                  ADMIN + path, data=data,
+                  headers={"Content-Type": "application/json"} if data is not None else {},
+                  method=method,
+              )
+              with urlopen(request, timeout=2) as response:
+                  return json.loads(response.read().decode("utf-8"))
+
+          def start_scenario(name, duration=20, parameters=None):
+              return admin("/v1/scenarios/start", "POST", {
+                  "name": name, "duration_seconds": duration,
+                  "parameters": parameters or {},
+              })
+
+          def new_driver():
+              return ClimateChamber("127.0.0.1", -1000, 1000, timeout=1, port=2049)
+
+          deadline = time.monotonic() + 10
+          while True:
+              try:
+                  admin("/health")
+                  break
+              except Exception:
+                  if time.monotonic() >= deadline:
+                      raise AssertionError("admin service readiness deadline exceeded")
+                  time.sleep(0.25)
+
+          chamber = new_driver()
           try:
               assert "SIMULATED" in chamber.test_system_type.upper()
               assert chamber.serial_number == "SIM-SIMPAC-0001"
               initial = chamber.temperature_measured
               assert 24.9 <= initial <= 25.0, initial
+
               chamber.start()
               time.sleep(3)
               heated = chamber.temperature_measured
@@ -56,7 +92,105 @@ jobs:
               assert cooled < heated, (heated, cooled)
               chamber.stop(verify_timeout=2)
               assert chamber.is_running is False
-              print("driver-to-container thermal heating/cooling/STOP verification passed")
+
+              baseline = chamber.temperature_measured
+              start_scenario("sensor_offset", 20, {"offset_c": 5.0})
+              assert chamber.temperature_measured > baseline + 4.5
+              admin("/v1/scenarios/stop", "POST", {})
+
+              start_scenario("sensor_disconnected", 20)
+              sensor_failed = False
+              try:
+                  chamber.temperature_measured
+              except Exception:
+                  sensor_failed = True
+              assert sensor_failed
+              admin("/v1/scenarios/stop", "POST", {})
+
+              start_scenario("communication_timeout", 20, {"delay_seconds": 2.0})
+              timed_out = False
+              try:
+                  chamber.temperature_measured
+              except Exception:
+                  timed_out = True
+              assert timed_out
+              chamber.disconnect()
+              admin("/v1/scenarios/stop", "POST", {})
+              chamber = new_driver()
+
+              start_scenario("connection_loss", 20)
+              disconnected = False
+              try:
+                  chamber.temperature_measured
+              except Exception:
+                  disconnected = True
+              assert disconnected
+              chamber.disconnect()
+              admin("/v1/scenarios/stop", "POST", {})
+              chamber = new_driver()
+
+              start_scenario("malformed_response", 20)
+              malformed = False
+              try:
+                  chamber.temperature_measured
+              except Exception:
+                  malformed = True
+              assert malformed
+              chamber.disconnect()
+              admin("/v1/scenarios/stop", "POST", {})
+              chamber = new_driver()
+
+              chamber.start()
+              start_scenario("unexpected_chamber_state", 20, {"forced_run_state": False})
+              assert chamber.is_running is False
+              admin("/v1/scenarios/stop", "POST", {})
+              assert chamber.is_running is True
+              chamber.stop(verify_timeout=2)
+
+              start_scenario("recovery_after_communication_loss", 4)
+              recovery_failed = False
+              try:
+                  chamber.temperature_measured
+              except Exception:
+                  recovery_failed = True
+              assert recovery_failed
+              time.sleep(2.2)
+              chamber.disconnect()
+              chamber = new_driver()
+              assert math.isfinite(chamber.temperature_measured)
+              admin("/v1/scenarios/stop", "POST", {})
+
+              start_scenario("recovery_after_sensor_fault", 4)
+              sensor_failed = False
+              try:
+                  chamber.temperature_measured
+              except Exception:
+                  sensor_failed = True
+              assert sensor_failed
+              time.sleep(2.2)
+              chamber.disconnect()
+              chamber = new_driver()
+              assert math.isfinite(chamber.temperature_measured)
+              admin("/v1/scenarios/stop", "POST", {})
+
+              chamber.start()
+              previous_restarts = admin("/health")["restart_count"]
+              start_scenario("simulator_restart", 5)
+              deadline = time.monotonic() + 10
+              while time.monotonic() < deadline:
+                  health = admin("/health")
+                  if health["restart_count"] > previous_restarts:
+                      break
+                  time.sleep(0.25)
+              else:
+                  raise AssertionError("simulator restart did not complete before deadline")
+              chamber.disconnect()
+              chamber = new_driver()
+              assert chamber.serial_number == "SIM-SIMPAC-0001"
+              assert chamber.is_running is False
+              restarted_temperature = chamber.temperature_measured
+              assert 24.9 <= restarted_temperature <= 25.0, restarted_temperature
+              print("driver thermal, fault scenario, recovery and simulator restart checks passed")
           finally:
               chamber.disconnect()
           PY

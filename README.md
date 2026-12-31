@@ -204,3 +204,58 @@ The thermal model stage adds these validated parameters:
 
 See [the thermal model contract](docs/SIMULATOR_THERMAL_MODEL.md) for the
 equation, operating-state definitions and software-only digital-output map.
+
+## Simulator administration and fault scenarios
+
+The simulator-control API is a separate HTTP service on port 8080. It is not
+part of the S!MPAC protocol and no scenario/fault-injection command is sent to
+the chamber driver. Docker publishes this API on **127.0.0.1:8080** by default;
+do not change the publish address to a LAN interface unless a bearer token and
+appropriate network restrictions are configured.
+
+Endpoints:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Admin service status, restart count and current scenario |
+| GET | `/v1/scenarios` | Supported scenario names and failure classes |
+| GET | `/v1/scenario` | Current scenario, phase, deadline, heartbeat and diagnostics |
+| POST | `/v1/scenarios/start` | Start a bounded scenario |
+| POST | `/v1/scenarios/stop` | Stop the active scenario and restore normal model settings |
+| POST | `/v1/restart` | Request an in-process TCP service restart |
+
+Example:
+
+```bash
+curl -s http://127.0.0.1:8080/v1/scenarios
+curl -s -X POST http://127.0.0.1:8080/v1/scenarios/start \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"sensor_offset","duration_seconds":30,"parameters":{"offset_c":5}}'
+curl -s http://127.0.0.1:8080/v1/scenario
+curl -s -X POST http://127.0.0.1:8080/v1/scenarios/stop \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+Set `SIMULATOR_ADMIN_TOKEN` to require an Authorization header of
+`Bearer <token>`. The token is optional because the Compose port is bound to
+loopback by default. The restart API is controlled by
+`SIMULATOR_ADMIN_ENABLE_RESTART`; it is enabled in the Compose example to
+exercise restart recovery.
+
+Admin configuration variables are `SIMULATOR_ADMIN_HOST` (default `127.0.0.1`
+for direct execution), `SIMULATOR_ADMIN_PORT` (default `8080`),
+`SIMULATOR_ADMIN_ENABLE_RESTART` and `SIMULATOR_ADMIN_TOKEN`. Compose binds the
+admin listener inside the container and publishes it only on the host loopback
+address by default. A simulator restart closes active S!MPAC client
+sockets, recreates the TCP service and resets in-memory chamber state to the
+configured initial conditions. The admin service remains available and
+increments its restart counter.
+
+Every scenario has a validated execution deadline (0.1–3600 seconds), a
+progress heartbeat, bounded diagnostic history, failure classification and
+automatic cleanup at expiry. Recovery scenarios deliberately fault the first
+half of their duration and automatically restore service during the second
+half. The complete scenario list and parameter schema are available from the
+admin API.
+
+The complete fault-scenario matrix, parameters, recovery phases and watchdog contract are documented in [the simulator scenario guide](docs/SIMULATOR_SCENARIOS.md).

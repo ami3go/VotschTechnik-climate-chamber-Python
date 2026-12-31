@@ -53,6 +53,7 @@ class ThermalModel:
         self.ambient_coupling_per_min_per_c = float(ambient_coupling_per_min_per_c)
         self.settle_tolerance_c = float(settle_tolerance_c)
         self.running = False
+        self.disturbance_rate_c_per_min = 0.0
         self.last_rate_c_per_min = 0.0
         self._last_update = time.monotonic()
 
@@ -88,7 +89,8 @@ class ThermalModel:
             error = self.setpoint_c - self.temperature_c
             if (abs(error) <= self.settle_tolerance_c and
                     abs(ambient_drift) <= min(
-                        self.heating_rate_c_per_min, self.cooling_rate_c_per_min)):
+                        self.heating_rate_c_per_min, self.cooling_rate_c_per_min) and
+                    abs(self.disturbance_rate_c_per_min) <= 0.001):
                 self.temperature_c = self.setpoint_c
                 self.last_rate_c_per_min = 0.0
                 return
@@ -99,7 +101,7 @@ class ThermalModel:
                 -self.cooling_rate_c_per_min,
                 min(self.heating_rate_c_per_min, requested_control_rate),
             )
-            net_rate = control_rate + ambient_drift
+            net_rate = control_rate + ambient_drift + self.disturbance_rate_c_per_min
         else:
             net_rate = ambient_drift
         self.temperature_c += net_rate * elapsed_seconds / 60.0
@@ -108,7 +110,9 @@ class ThermalModel:
             min(self.maximum_temperature_c, self.temperature_c),
         )
         self.last_rate_c_per_min = net_rate
-        if self.running and self.setpoint_reached and abs(ambient_drift) <= min(
-                self.heating_rate_c_per_min, self.cooling_rate_c_per_min):
+        if (self.running and self.setpoint_reached and
+                abs(ambient_drift) <= min(
+                    self.heating_rate_c_per_min, self.cooling_rate_c_per_min) and
+                abs(self.disturbance_rate_c_per_min) <= 0.001):
             self.temperature_c = self.setpoint_c
             self.last_rate_c_per_min = 0.0
