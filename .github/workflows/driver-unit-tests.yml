@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   discovery-and-transport:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 5
     strategy:
       fail-fast: false
