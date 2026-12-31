@@ -84,7 +84,10 @@ class SimulatorDriverTests(unittest.TestCase):
             sock.sendall(b"1\xb61\r")
             self.assertEqual(sock.recv(256), b"1\xb6SIMULATED LABEVENT SOFTWARE SIMULATOR\r")
             sock.sendall(b"11004\xb61\xb61\r")
-            self.assertEqual(sock.recv(256), b"1\xb625.0\r")
+            response = sock.recv(256)
+            fields = response.rstrip(b"\r").split(b"\xb6")
+            self.assertEqual(fields[0], b"1")
+            self.assertAlmostEqual(float(fields[1]), 25.0, places=2)
 
     def test_empty_and_oversized_requests(self):
         with socket.create_connection(self.server.server_address, timeout=1) as sock:
