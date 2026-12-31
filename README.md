@@ -110,14 +110,14 @@ confirm a physical identity pin and comply with all HIL safety requirements.
 
 Run the deterministic S!MPAC TCP emulator without NiceGUI or physical hardware:
 
-\`\`\`bash
+```bash
 python -m VotschTechnikClimateChamber.simulator --host 127.0.0.1 --port 2049
-\`\`\`
+```
 
-The existing \`ClimateChamber\` API accepts an optional \`port\` argument; its
+The existing `ClimateChamber` API accepts an optional `port` argument; its
 default remains 2049. The emulator identifies itself as
-\`SIMULATED LABEVENT SOFTWARE SIMULATOR\`, serial
-\`SIM-SIMPAC-0001\`. Its initial supported subset is limited to identity,
+`SIMULATED LABEVENT SOFTWARE SIMULATOR`, serial
+`SIM-SIMPAC-0001`. Its initial supported subset is limited to identity,
 control-variable actual/setpoint, manual run state, numbered digital outputs
 and gradient commands used by the current public driver API. Unsupported
 commands are rejected. Output labels are software indicators, not physical
