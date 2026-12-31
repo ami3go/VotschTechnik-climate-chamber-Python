@@ -74,11 +74,11 @@ class SimulatorDriverTests(unittest.TestCase):
 
     def test_partial_frame_and_multiple_requests_on_one_connection(self):
         with socket.create_connection(self.server.server_address, timeout=1) as sock:
-            sock.sendall(b"99997\\xb6")
-            sock.sendall(b"1\\xb61\\r")
-            self.assertEqual(sock.recv(256), b"1\\xb6SIMULATED LABEVENT SOFTWARE SIMULATOR\\r")
-            sock.sendall(b"11004\\xb61\\xb61\\r")
-            self.assertEqual(sock.recv(256), b"1\\xb625.0\\r")
+            sock.sendall(b"99997\xb6")
+            sock.sendall(b"1\xb61\r")
+            self.assertEqual(sock.recv(256), b"1\xb6SIMULATED LABEVENT SOFTWARE SIMULATOR\r")
+            sock.sendall(b"11004\xb61\xb61\r")
+            self.assertEqual(sock.recv(256), b"1\xb625.0\r")
 
     def test_empty_and_oversized_requests(self):
         with socket.create_connection(self.server.server_address, timeout=1) as sock:
