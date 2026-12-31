@@ -182,6 +182,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 self._error(str(exc))
 
     def _error(self, message):
+        logging.getLogger(__name__).warning("simulator_request_rejected reason=%s", message)
         response = b"0" + SEPARATOR + message.encode("ascii", "replace")[:200] + TERMINATOR
         try:
             self.wfile.write(response)
@@ -200,26 +201,61 @@ class SimulatorServer(socketserver.ThreadingTCPServer):
 
 
 def main():
+    import argparse
+    import signal
+    from .simulator_config import SimulatorConfig
+
+    config = SimulatorConfig.from_env()
     parser = argparse.ArgumentParser(description="Explicit S!MPAC software simulator")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=2049)
-    parser.add_argument("--initial-temperature", type=float, default=25.0)
-    parser.add_argument("--initial-setpoint", type=float, default=25.0)
-    parser.add_argument("--minimum-temperature", type=float, default=-40.0)
-    parser.add_argument("--maximum-temperature", type=float, default=130.0)
-    parser.add_argument("--output-count", type=int, default=16)
+    parser.add_argument("--host", default=config.host)
+    parser.add_argument("--port", type=int, default=config.port)
+    parser.add_argument("--initial-temperature", type=float, default=config.initial_temperature)
+    parser.add_argument("--initial-setpoint", type=float, default=config.initial_setpoint)
+    parser.add_argument("--minimum-temperature", type=float, default=config.minimum_temperature)
+    parser.add_argument("--maximum-temperature", type=float, default=config.maximum_temperature)
+    parser.add_argument("--output-count", type=int, default=config.output_count)
+    parser.add_argument("--log-level", default=config.log_level)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO)
-    with SimulatorServer(args.host, args.port, initial_temperature=args.initial_temperature,
-                         initial_setpoint=args.initial_setpoint,
-                         minimum_temperature=args.minimum_temperature,
-                         maximum_temperature=args.maximum_temperature,
-                         output_count=args.output_count) as server:
-        logging.info("SIMULATED CHAMBER listening on %s:%d", *server.server_address)
-        try:
-            server.serve_forever(poll_interval=0.2)
-        except KeyboardInterrupt:
-            pass
+    config = SimulatorConfig(
+        host=args.host, port=args.port,
+        initial_temperature=args.initial_temperature, initial_setpoint=args.initial_setpoint,
+        minimum_temperature=args.minimum_temperature, maximum_temperature=args.maximum_temperature,
+        output_count=args.output_count, log_level=args.log_level,
+    )
+    logging.basicConfig(
+        level=getattr(logging, config.log_level.upper()),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    server = SimulatorServer(
+        config.host, config.port,
+        initial_temperature=config.initial_temperature,
+        initial_setpoint=config.initial_setpoint,
+        minimum_temperature=config.minimum_temperature,
+        maximum_temperature=config.maximum_temperature,
+        output_count=config.output_count,
+    )
+    serving = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.2},
+        name="simpac-server", daemon=False,
+    )
+    def request_shutdown(signum, _frame):
+        logging.info("simulator_shutdown_requested signal=%s", signum)
+        threading.Thread(target=server.shutdown, name="simpac-shutdown", daemon=True).start()
+
+    signal.signal(signal.SIGTERM, request_shutdown)
+    signal.signal(signal.SIGINT, request_shutdown)
+    logging.info("simulator_ready host=%s port=%d identity=%s serial=%s",
+                 *server.server_address, SIMULATOR_MODEL, SIMULATOR_SERIAL)
+    serving.start()
+    try:
+        serving.join()
+    finally:
+        server.shutdown()
+        server.server_close()
+        serving.join(timeout=3.0)
+        if serving.is_alive():
+            logging.error("simulator_shutdown_timeout seconds=3")
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

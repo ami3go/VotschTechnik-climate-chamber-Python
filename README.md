@@ -129,3 +129,64 @@ automatic fallback for a failed physical chamber connection.
 
 
 The exact implemented command/response subset and deliberately unsupported commands are documented in [the simulator protocol contract](docs/SIMPAC_SIMULATOR_PROTOCOL.md).
+
+## Docker deployment (standalone simulator)
+
+Requirements: Docker Engine and the Docker Compose v2 plugin.
+
+Copy the example environment file and start the simulator:
+
+```bash
+cp .env.example .env
+docker compose -f compose.yaml up --build -d
+docker compose -f compose.yaml ps
+docker compose -f compose.yaml logs -f
+```
+
+By default, the service is published on **127.0.0.1:2049** only. To make it
+reachable from another machine on a trusted lab network, explicitly set
+`SIMULATOR_BIND_ADDRESS=0.0.0.0` and use firewall rules to restrict access.
+Do not expose the simulator to the public internet.
+
+The container runs as UID/GID 10001, with a read-only root filesystem, a small
+`/tmp` tmpfs, all Linux capabilities dropped, no-new-privileges enabled, no
+Docker socket mount, and no privileged/host-network mode. It has memory, CPU
+and process-count limits, restarts unless stopped, and receives SIGTERM with
+a 10-second grace period.
+
+### Environment configuration
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `SIMULATOR_BIND_ADDRESS` | `127.0.0.1` | Host address for Docker port publishing |
+| `SIMULATOR_PUBLISHED_PORT` | `2049` | Host-side published TCP port |
+| `SIMULATOR_INITIAL_TEMPERATURE` | `25.0` | Initial measured temperature, °C |
+| `SIMULATOR_INITIAL_SETPOINT` | `25.0` | Initial setpoint, °C |
+| `SIMULATOR_MIN_TEMPERATURE` | `-40.0` | Accepted setpoint lower limit, °C |
+| `SIMULATOR_MAX_TEMPERATURE` | `130.0` | Accepted setpoint upper limit, °C |
+| `SIMULATOR_OUTPUT_COUNT` | `16` | Number of software output indicators (1..64) |
+| `SIMULATOR_LOG_LEVEL` | `INFO` | DEBUG, INFO, WARNING, ERROR or CRITICAL |
+
+The container listens internally on TCP/2049. The Python process also accepts
+the existing `--host`, `--port` and initial-state command-line options.
+Configuration is validated before the listener starts; invalid limits, port,
+output count or log level cause a non-zero startup failure. There is no
+persistent runtime state: restart resets the simulator to configured initial
+values. Thermal model configuration is added with the thermal-model stage.
+
+### Health semantics
+
+Docker's process state indicates whether the process exists. The image
+healthcheck additionally connects through the S!MPAC TCP endpoint using the
+public `ClimateChamber` driver, verifies the explicit simulator model/serial
+identity and reads temperature telemetry. A live process without a ready
+protocol endpoint therefore does not become healthy. This is a software
+readiness check, not physical hardware evidence.
+
+Stop:
+
+```bash
+docker compose -f compose.yaml down
+```
+
+The simulator is software-only. No physical HIL is performed or implied.
