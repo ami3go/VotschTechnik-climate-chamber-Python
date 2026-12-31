@@ -89,7 +89,8 @@ class ThermalModel:
             error = self.setpoint_c - self.temperature_c
             if (abs(error) <= self.settle_tolerance_c and
                     abs(ambient_drift) <= min(
-                        self.heating_rate_c_per_min, self.cooling_rate_c_per_min)):
+                        self.heating_rate_c_per_min, self.cooling_rate_c_per_min) and
+                    abs(self.disturbance_rate_c_per_min) <= 0.001):
                 self.temperature_c = self.setpoint_c
                 self.last_rate_c_per_min = 0.0
                 return
@@ -109,7 +110,9 @@ class ThermalModel:
             min(self.maximum_temperature_c, self.temperature_c),
         )
         self.last_rate_c_per_min = net_rate
-        if self.running and self.setpoint_reached and abs(ambient_drift) <= min(
-                self.heating_rate_c_per_min, self.cooling_rate_c_per_min):
+        if (self.running and self.setpoint_reached and
+                abs(ambient_drift) <= min(
+                    self.heating_rate_c_per_min, self.cooling_rate_c_per_min) and
+                abs(self.disturbance_rate_c_per_min) <= 0.001):
             self.temperature_c = self.setpoint_c
             self.last_rate_c_per_min = 0.0
