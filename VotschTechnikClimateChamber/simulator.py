@@ -138,12 +138,19 @@ class _Handler(socketserver.StreamRequestHandler):
         self.request.settimeout(2.0)
 
     def handle(self):
+        # The S!MPAC terminator is CR, not LF. socket.makefile().readline()
+        # waits for LF by default and would deadlock against a CR-only client.
         while True:
+            frame = bytearray()
             try:
-                frame = self.rfile.readline(MAX_REQUEST_BYTES + 1)
+                while len(frame) <= MAX_REQUEST_BYTES:
+                    chunk = self.request.recv(1)
+                    if not chunk:
+                        return
+                    frame.extend(chunk)
+                    if chunk == TERMINATOR:
+                        break
             except (OSError, TimeoutError):
-                return
-            if not frame:
                 return
             if len(frame) > MAX_REQUEST_BYTES:
                 self._error("request exceeds maximum size")
@@ -151,7 +158,7 @@ class _Handler(socketserver.StreamRequestHandler):
             if not frame.endswith(TERMINATOR):
                 self._error("incomplete frame; CR required")
                 return
-            payload = frame[:-1]
+            payload = bytes(frame[:-1])
             if not payload:
                 self._error("empty request")
                 continue
@@ -170,8 +177,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 response = b"1"
                 if result is not None:
                     response += SEPARATOR + str(result).encode("ascii")
-                self.wfile.write(response + TERMINATOR)
-                self.wfile.flush()
+                self.request.sendall(response + TERMINATOR)
             except (UnicodeDecodeError, ValueError, NotImplementedError, KeyError) as exc:
                 self._error(str(exc))
 
