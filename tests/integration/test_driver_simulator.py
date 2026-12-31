@@ -16,7 +16,7 @@ class DriverSimulatorIntegrationTests(unittest.TestCase):
 
     def make_client(self, timeout=0.25):
         return ClimateChamber(
-            "127.0.0.1", -40, 130, timeout=timeout, port=self.server.address[1]
+            "127.0.0.1", -40, 130, timeout=timeout, port=self.server.server_address[1]
         )
 
     def tearDown(self):
