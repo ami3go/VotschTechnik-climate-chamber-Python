@@ -1,0 +1,38 @@
+services:
+  climate-chamber-simulator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: votsch-climate-chamber-simulator:local
+    container_name: votsch-climate-chamber-simulator
+    restart: unless-stopped
+    init: true
+    user: "10001:10001"
+    environment:
+      SIMULATOR_HOST: "0.0.0.0"
+      SIMULATOR_PORT: "2049"
+      SIMULATOR_INITIAL_TEMPERATURE: "${SIMULATOR_INITIAL_TEMPERATURE:-25.0}"
+      SIMULATOR_INITIAL_SETPOINT: "${SIMULATOR_INITIAL_SETPOINT:-25.0}"
+      SIMULATOR_MIN_TEMPERATURE: "${SIMULATOR_MIN_TEMPERATURE:--40.0}"
+      SIMULATOR_MAX_TEMPERATURE: "${SIMULATOR_MAX_TEMPERATURE:-130.0}"
+      SIMULATOR_OUTPUT_COUNT: "${SIMULATOR_OUTPUT_COUNT:-16}"
+      SIMULATOR_LOG_LEVEL: "${SIMULATOR_LOG_LEVEL:-INFO}"
+    ports:
+      - "${SIMULATOR_BIND_ADDRESS:-127.0.0.1}:${SIMULATOR_PUBLISHED_PORT:-2049}:2049"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.50
+    pids_limit: 64
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "python", "-m", "VotschTechnikClimateChamber.healthcheck", "--host", "127.0.0.1", "--port", "2049", "--timeout", "1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

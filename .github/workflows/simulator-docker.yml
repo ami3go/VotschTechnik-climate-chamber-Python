@@ -1,0 +1,56 @@
+name: Simulator Docker integration
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  docker-simulator:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install public driver for host-side verification
+        run: python -m pip install -e .
+      - name: Build and start simulator (180s watchdog)
+        run: timeout 180s docker compose -f compose.yaml up --build -d
+      - name: Wait for protocol readiness (60s watchdog, heartbeat every 5s)
+        shell: bash
+        run: |
+          deadline=$((SECONDS + 60))
+          while (( SECONDS < deadline )); do
+            state="$(docker inspect --format='{{.State.Health.Status}}' votsch-climate-chamber-simulator 2>/dev/null || true)"
+            echo "simulator_health=$state elapsed=$((60 - (deadline - SECONDS)))s"
+            if [[ "$state" == "healthy" ]]; then exit 0; fi
+            if [[ "$state" == "unhealthy" ]]; then
+              docker compose -f compose.yaml logs
+              exit 1
+            fi
+            sleep 5
+          done
+          docker compose -f compose.yaml logs
+          echo "Simulator readiness deadline exceeded" >&2
+          exit 1
+      - name: Verify container through the public driver (15s watchdog)
+        run: |
+          timeout 15s python - <<'PY'
+          from VotschTechnikClimateChamber import ClimateChamber
+          chamber = ClimateChamber("127.0.0.1", -1000, 1000, timeout=1, port=2049)
+          try:
+              assert "SIMULATED" in chamber.test_system_type.upper()
+              assert chamber.serial_number == "SIM-SIMPAC-0001"
+              assert chamber.temperature_measured == 25.0
+              print("driver-to-container protocol verification passed")
+          finally:
+              chamber.disconnect()
+          PY
+      - name: Preserve diagnostics on failure
+        if: failure()
+        run: docker compose -f compose.yaml logs
+      - name: Stop and remove container (20s watchdog)
+        if: always()
+        run: timeout 20s docker compose -f compose.yaml down --remove-orphans
